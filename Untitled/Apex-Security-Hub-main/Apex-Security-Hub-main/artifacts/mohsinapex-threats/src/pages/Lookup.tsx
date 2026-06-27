@@ -1,0 +1,344 @@
+import { useState, useEffect } from "react";
+import { useSearch } from "@workspace/api-client-react";
+import type { ErrorType, ErrorResponse } from "@workspace/api-client-react";
+import { Search, Shield, Copy, CheckCircle2, AlertCircle, Phone, CreditCard, Activity, Info } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+
+type SearchError = ErrorType<ErrorResponse>;
+
+function getErrorMessage(error: SearchError): { title: string; message: string; color: string } {
+  const status = error?.status;
+  const apiMsg = (error?.data as { error?: string } | null)?.error;
+
+  if (status === 400) {
+    return {
+      title: "Invalid Format",
+      message: apiMsg ?? "Invalid format – please check your input.",
+      color: "#ff1744",
+    };
+  }
+  if (status === 403) {
+    return {
+      title: "Restricted",
+      message: apiMsg ?? "This number is restricted.",
+      color: "#f0b429",
+    };
+  }
+  if (status === 404) {
+    return {
+      title: "No Record Found",
+      message: apiMsg ?? "No record found. SIM may be post-2022 or inactive.",
+      color: "#ff9800",
+    };
+  }
+  if (status === 502) {
+    return {
+      title: "Service Unavailable",
+      message: apiMsg ?? "Service temporarily unavailable. Please try again later.",
+      color: "#10b981",
+    };
+  }
+  return {
+    title: "Query Failed",
+    message: apiMsg ?? "Unable to retrieve data. Please try again.",
+    color: "#ff1744",
+  };
+}
+
+export default function Lookup() {
+  const [tab, setTab] = useState<"phone" | "cnic">("phone");
+  const [inputValue, setInputValue] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const qTab = params.get("tab");
+    const phone = params.get("phone");
+    const cnic = params.get("cnic");
+
+    if (qTab === "cnic" || cnic) {
+      setTab("cnic");
+      if (cnic) { setInputValue(cnic); setIsSearching(true); }
+    } else if (qTab === "phone" || phone) {
+      setTab("phone");
+      if (phone) { setInputValue(phone); setIsSearching(true); }
+    }
+  }, []);
+
+  const searchParams = tab === "phone" ? { phone: inputValue } : { cnic: inputValue };
+
+  const { data, isLoading, error, isFetching } = useSearch(
+    searchParams,
+    {
+      query: {
+        enabled: isSearching && inputValue.trim().length > 0,
+        retry: false,
+        staleTime: 1000 * 60 * 5,
+      }
+    }
+  );
+
+  useEffect(() => {
+    setIsSearching(false);
+  }, [inputValue, tab]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputValue.trim()) return;
+    setIsSearching(true);
+  };
+
+  const copyToClipboard = (text: string, id: string) => {
+    navigator.clipboard.writeText(text).catch(() => {
+      const el = document.createElement("textarea");
+      el.value = text;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand("copy");
+      document.body.removeChild(el);
+    });
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const activeLoading = isLoading || (isFetching && isSearching);
+  const typedError = error as SearchError | null;
+
+  return (
+    <div className="container mx-auto px-3 sm:px-4 py-6 sm:py-8 max-w-4xl w-full">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3"
+      >
+        <div>
+          <h1 className="text-3xl sm:text-4xl font-bold text-white mb-2 flex items-center gap-3">
+            <Search className="w-7 h-7 sm:w-8 sm:h-8 text-[#f0b429] shrink-0" />
+            Intelligence Lookup
+          </h1>
+          <p className="text-white/60 text-sm sm:text-base">Secure database verification via licensed intelligence APIs.</p>
+        </div>
+        <div className="inline-flex items-center gap-2 px-3 py-2 rounded-full glass-card border-[#f0b429]/30 shadow-[0_0_15px_rgba(0,212,255,0.15)] self-start">
+          <Shield className="w-4 h-4 text-[#f0b429] shrink-0" />
+          <span className="text-xs font-bold text-white tracking-wide whitespace-nowrap">PRO ACCESS ACTIVE</span>
+        </div>
+      </motion.div>
+
+      {/* Main Tool Card */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: 0.1 }}
+        className="glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8 mb-6 relative overflow-hidden"
+      >
+        <div className="absolute top-0 right-0 w-64 h-64 bg-[#10b981]/10 rounded-full blur-[80px] pointer-events-none" />
+
+        {/* Tabs */}
+        <div className="flex p-1 bg-black/40 rounded-xl mb-6 relative z-10 border border-white/5 w-full">
+          <button
+            onClick={() => { setTab("phone"); setInputValue(""); }}
+            className={`flex-1 py-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 min-h-[44px] ${
+              tab === "phone" ? "bg-white/10 text-white shadow-lg border border-white/10" : "text-white/50 hover:text-white"
+            }`}
+          >
+            <Phone className="w-4 h-4 shrink-0" /> Phone
+          </button>
+          <button
+            onClick={() => { setTab("cnic"); setInputValue(""); }}
+            className={`flex-1 py-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 min-h-[44px] ${
+              tab === "cnic" ? "bg-white/10 text-white shadow-lg border border-white/10" : "text-white/50 hover:text-white"
+            }`}
+          >
+            <CreditCard className="w-4 h-4 shrink-0" /> CNIC
+          </button>
+        </div>
+
+        {/* Format hint */}
+        <div className="flex items-start gap-2 mb-4 px-1 text-xs text-white/40">
+          <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#f0b429]/60" />
+          {tab === "phone"
+            ? "Accepted: 03XXXXXXXXX (11 digits), 3XXXXXXXXX (10 digits), or 92XXXXXXXXXX (12 digits)"
+            : "Accepted: 13 consecutive digits, no dashes (e.g. 3520212345678)"}
+        </div>
+
+        {/* Search Form */}
+        <form onSubmit={handleSearch} className="relative z-10 mb-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <div className="absolute left-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[#f0b429]/20 flex items-center justify-center pointer-events-none">
+                <Search className="w-3 h-3 text-[#f0b429]" />
+              </div>
+              <input
+                type={tab === "phone" ? "tel" : "text"}
+                inputMode={tab === "phone" ? "tel" : "numeric"}
+                pattern={tab === "phone" ? "[0-9]*" : "[0-9]{13}"}
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value.replace(/[^0-9]/g, ""))}
+                placeholder={tab === "phone" ? "03001234567" : "3520212345678"}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="w-full bg-black/40 border border-white/10 rounded-xl py-4 pl-14 pr-4 text-white placeholder:text-white/30 focus:outline-none focus:border-[#f0b429]/50 focus:ring-1 focus:ring-[#f0b429]/50 transition-all font-mono tracking-wider text-base"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={activeLoading || !inputValue.trim()}
+              className="px-6 py-4 rounded-xl gradient-bg text-white font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-[0_0_20px_rgba(0,212,255,0.4)] active:scale-95 transition-all flex items-center justify-center gap-2 min-h-[56px] sm:min-w-[160px] text-base"
+            >
+              {activeLoading ? (
+                <>
+                  <Activity className="w-5 h-5 animate-spin" />
+                  <span>Processing...</span>
+                </>
+              ) : (
+                "Run Secure Query"
+              )}
+            </button>
+          </div>
+          <p className="text-xs text-white/40 mt-3 flex items-center gap-1">
+            <Shield className="w-3 h-3 shrink-0" /> Queries are end-to-end encrypted and not logged.
+          </p>
+        </form>
+      </motion.div>
+
+      {/* Results Section */}
+      <AnimatePresence mode="wait">
+        {/* Loading */}
+        {activeLoading && (
+          <motion.div
+            key="loading"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="flex flex-col items-center justify-center py-12 glass-card rounded-2xl sm:rounded-3xl"
+          >
+            <div className="w-16 h-16 relative mb-6">
+              <div className="absolute inset-0 border-t-2 border-[#f0b429] rounded-full animate-spin" />
+              <div className="absolute inset-2 border-r-2 border-[#10b981] rounded-full animate-spin direction-reverse" />
+              <Shield className="absolute inset-0 m-auto w-6 h-6 text-white/50" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-bold text-white mb-2">Interfacing with secure database</h3>
+            <p className="text-white/50 text-sm animate-pulse text-center px-4">Processing secure request...</p>
+          </motion.div>
+        )}
+
+        {/* Error */}
+        {typedError && !activeLoading && (() => {
+          const { title, message, color } = getErrorMessage(typedError);
+          return (
+            <motion.div
+              key="error"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="glass-card rounded-2xl p-5 sm:p-6 flex items-start gap-4"
+              style={{ borderColor: `${color}40`, backgroundColor: `${color}08` }}
+            >
+              <div className="p-2 rounded-full shrink-0" style={{ backgroundColor: `${color}20` }}>
+                <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6" style={{ color }} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-bold text-white mb-1">{title}</h3>
+                <p className="text-sm sm:text-base" style={{ color: `${color}cc` }}>{message}</p>
+              </div>
+            </motion.div>
+          );
+        })()}
+
+        {/* Success */}
+        {data && !activeLoading && (
+          <motion.div
+            key="results"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6 text-[#00e676] shrink-0" />
+                Record Verified
+              </h2>
+              {data.type === "cnic" && data.total && (
+                <div className="px-4 py-1.5 rounded-full bg-[#10b981]/20 border border-[#10b981]/40 text-[#f0b429] font-bold text-sm">
+                  {data.total} SIM{data.total > 1 ? "s" : ""} Found
+                </div>
+              )}
+            </div>
+
+            {/* Phone result — single record */}
+            {data.type === "phone" && !Array.isArray(data.data) && (
+              <div className="relative p-[1px] rounded-2xl sm:rounded-3xl gradient-border-animated">
+                <div className="glass-card bg-[#050f09]/90 rounded-2xl sm:rounded-3xl p-5 sm:p-8 w-full border-none">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {[
+                      { label: "Full Name",          value: data.data.Name,            id: "name" },
+                      { label: "CNIC Number",         value: data.data.CNIC ?? "N/A",   id: "cnic-val" },
+                      { label: "Mobile Number",       value: data.data.Mobile,          id: "mobile" },
+                      { label: "Registered Address",  value: data.data.ADDRESS,         id: "address", full: true },
+                    ].map((field) => (
+                      <div
+                        key={field.id}
+                        className={`bg-white/5 border border-white/5 rounded-xl p-4 flex flex-col relative group ${field.full ? "sm:col-span-2" : ""}`}
+                      >
+                        <span className="text-[10px] uppercase font-bold text-[#f0b429] tracking-widest mb-1">{field.label}</span>
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="text-base sm:text-lg text-white font-mono break-all leading-tight pr-2">{field.value}</span>
+                          <button
+                            onClick={() => copyToClipboard(String(field.value), field.id)}
+                            className="shrink-0 p-2 rounded-lg bg-white/10 text-white/60 hover:text-white hover:bg-white/20 active:bg-white/30 transition-all min-w-[36px] min-h-[36px] flex items-center justify-center"
+                            title="Copy to clipboard"
+                          >
+                            {copiedId === field.id
+                              ? <CheckCircle2 className="w-4 h-4 text-[#00e676]" />
+                              : <Copy className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* CNIC result — multiple records */}
+            {data.type === "cnic" && Array.isArray(data.data) && (
+              <div className="space-y-3">
+                {data.data.map((record, index) => (
+                  <div key={index} className="glass-card rounded-xl sm:rounded-2xl p-4 sm:p-5 border-l-4 border-l-[#f0b429] hover:border-l-[#10b981] transition-colors">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="flex flex-col">
+                        <span className="text-[10px] uppercase font-bold text-white/40 tracking-widest mb-1">Name</span>
+                        <span className="text-white font-medium text-sm sm:text-base">{record.Name}</span>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[10px] uppercase font-bold text-white/40 tracking-widest mb-1">Mobile</span>
+                        <span className="text-white font-mono text-sm sm:text-base flex items-center gap-2 flex-wrap">
+                          {record.Mobile}
+                          <button
+                            onClick={() => copyToClipboard(record.Mobile, `mob-${index}`)}
+                            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/30 text-white/50 hover:text-white transition-all min-w-[30px] min-h-[30px] flex items-center justify-center"
+                            title="Copy mobile"
+                          >
+                            {copiedId === `mob-${index}`
+                              ? <CheckCircle2 className="w-3 h-3 text-[#00e676]" />
+                              : <Copy className="w-3 h-3" />}
+                          </button>
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:col-span-3">
+                        <span className="text-[10px] uppercase font-bold text-white/40 tracking-widest mb-1">Address</span>
+                        <span className="text-white/80 text-sm">{record.ADDRESS}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
